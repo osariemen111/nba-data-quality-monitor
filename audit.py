@@ -1,7 +1,7 @@
 """NBA schedule and play-by-play validation. No network calls in this module."""
 import pandas as pd
 
-SCORE_FIELDS = ['athlete_id_1','athlete_name_1','team_id','home_score','away_score','possession_number']
+SCORE_FIELDS = ['athlete_id_1','athlete_name_1','team_id','home_score','away_score']
 S_REQUIRED = ['game_id','game_date','status_type_completed','home_score','away_score']
 P_REQUIRED = ['game_id','id','game_date','game_play_number','scoring_play',*SCORE_FIELDS]
 
@@ -57,6 +57,8 @@ def audit(schedule, pbp):
         details[f'{side}_difference'] = (details[f'{side}_score_schedule'] - details[f'{side}_score_pbp']).where(comparable)
     scored = p[scoring]
     missing_scoring = ~pd.DataFrame({c:present(scored[c]) for c in SCORE_FIELDS}).all(axis=1)
+    has_possession = 'possession_number' in p.columns
+    possession_issues = int((~present(scored['possession_number'])).sum()) if has_possession else None
     report = pd.DataFrame([
         ('Game coverage',len(completed),int(completed.pbp_events.eq(0).sum())),
         ('Final score consistency',int(comparable.sum()),int(mismatch.sum())),
@@ -64,6 +66,7 @@ def audit(schedule, pbp):
         ('Event uniqueness',len(p_valid),int(p_valid.duplicated(['game_id','id']).sum())),
         ('Event ID completeness',len(p),len(p)-len(p_valid)),
         ('Scoring field completeness',len(scored),int(missing_scoring.sum())),
+        ('Scoring possession completeness',len(scored) if has_possession else 0,possession_issues),
         ('Completed schedule ID completeness',int(done.sum()),int((done & s.game_id.isna()).sum())),
         ('Completed schedule ID uniqueness',len(completed_rows),len(completed_rows)-len(completed)),
         ('Schedule status validity',len(s),int(unknown_status.sum())),
@@ -75,6 +78,9 @@ def audit(schedule, pbp):
     ],columns=['Quality test','Records checked','Issues found'])
     report['Pass rate (%)'] = (100*(1-report['Issues found']/report['Records checked'].where(report['Records checked'].gt(0)))).round(2)
     report['Status'] = ['No data' if n==0 else 'Issue detected' if i else 'Passed' for n,i in zip(report['Records checked'],report['Issues found'])]
+    if not has_possession:
+        report.loc[report['Quality test'].eq('Scoring possession completeness'),'Status'] = 'Unavailable'
+    report['Issues found'] = report['Issues found'].astype('Int64')
     profile = pd.DataFrame({'Field':pbp.columns,'Missing values':pbp.isna().sum().to_numpy(),'Missing (%)':(pbp.isna().mean()*100).round(2).to_numpy()}).sort_values('Missing (%)',ascending=False)
     daily = pd.concat([s.groupby('game_date').game_id.nunique().rename('Scheduled'),completed.groupby('game_date').game_id.nunique().rename('Completed'),p.groupby('game_date').game_id.nunique().rename('With PBP')],axis=1).fillna(0).astype(int).sort_index().reset_index()
     return {'report':report,'games':details,'profile':profile,'daily':daily,'events':len(p),'latest_pbp':p.game_date.max(),'latest_completed':completed.game_date.max()}

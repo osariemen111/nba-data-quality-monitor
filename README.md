@@ -26,10 +26,14 @@ Or upload the project files to a GitHub repository and deploy `app.py` with Stre
 
 The notebook's quarter reference scores were manually transcribed; independently recheck the official gamebook and suspected scoring event before citing them publicly. No original dataset commit or content hash was recorded at the time. The archived results above are notebook-reported, not recalculated by this app.
 
+## Version 1.1 — historical schema compatibility
+
+The audit now has 15 checks. Five core scoring fields are validated independently of `possession_number`. When that column is absent, the scoring possession completeness check is marked Unavailable, with no pass rate or issue count; the other checks continue. When the column exists, missing scoring possession values are flagged. Other required fields remain mandatory. Historical live compatibility still requires testing.
+
 ## Method and limitations
 
 The app checks game coverage relative to completed schedule records, score agreement using the last uniquely ordered event, event key integrity, scoring fields, and schema-related date/status/order checks. An unavailable or ambiguous final score is excluded from agreement and reported separately. An empty denominator is not a pass. Multiple checks can flag the same underlying problem; do not sum their issue counts as unique defects. Null field profiles are descriptive, not automatic error labels. No external official scoreboard is queried; both input files can be stale or wrong together. A record's presence does not establish complete event coverage. Historical schemas and upstream revisions may affect results. Source URLs, retrieval time and content hashes are exported for traceability; use a fixed commit SHA for repeatability.
 
 ## Tests
 
-`python -m unittest -v` runs offline synthetic checks. Live retrieval and Streamlit rendering must be verified in the deployment environment. No raw third-party data is bundled. Review source data terms before redistribution. The project was developed with AI assistance; review and understand the code before presenting it or submitting findings.
+`python -m unittest -v` runs offline synthetic checks. Current-season live retrieval and Streamlit rendering were verified in version 1.0; the updated application and historical seasons must be retested in the deployment environment. No raw third-party data is bundled. Review source data terms before redistribution. The project was developed with AI assistance; review and understand the code before presenting it or submitting findings.

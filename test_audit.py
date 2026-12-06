@@ -25,6 +25,18 @@ class Tests(unittest.TestCase):
         s,p=fixture(); m=metrics(audit(s.iloc[:0],p.iloc[:0])); self.assertTrue(m.Status.eq('No data').all())
     def test_missing_schema(self):
         s,p=fixture(); self.assertRaises(ValueError,audit,s,p.drop(columns='id'))
+    def test_historical_without_possession(self):
+        s,p=fixture(); m=metrics(audit(s,p.drop(columns='possession_number')))
+        self.assertEqual(m.loc['Scoring possession completeness','Status'],'Unavailable')
+        self.assertTrue(pd.isna(m.loc['Scoring possession completeness','Pass rate (%)']))
+        self.assertTrue(pd.isna(m.loc['Scoring possession completeness','Issues found']))
+        self.assertEqual(m.loc['Scoring field completeness','Status'],'Passed')
+        self.assertEqual(m.loc['Final score consistency','Issues found'],1)
+    def test_present_but_missing_possession(self):
+        s,p=fixture(); p.loc[0,'possession_number']=None; m=metrics(audit(s,p))
+        self.assertEqual(m.loc['Scoring possession completeness','Issues found'],1)
+        self.assertEqual(m.loc['Scoring possession completeness','Status'],'Issue detected')
+        self.assertEqual(m.loc['Scoring field completeness','Status'],'Passed')
     def test_no_mutation(self):
         s,p=fixture(); before=p.copy(); audit(s,p); pd.testing.assert_frame_equal(before,p)
     def test_missing_scoring_field(self):

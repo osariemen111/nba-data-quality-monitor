@@ -29,7 +29,7 @@ def pct(v): return 'N/A' if pd.isna(v) else f'{v:.2f}%'
 st.sidebar.header('Audit controls')
 season=st.sidebar.number_input('Season ending year',min_value=2003,max_value=2027,value=2027,step=1)
 ref=st.sidebar.text_input('Git reference (branch or commit SHA)',value='main').strip()
-st.sidebar.caption('Default: 2026/27. Other seasons depend on source availability and compatible schemas.')
+st.sidebar.caption('Default: 2026/27. Historical seasons depend on source availability and compatible core schemas.')
 run=st.sidebar.button('Run / refresh audit',type='primary',use_container_width=True)
 st.sidebar.markdown(f'[Source repository]({REPO})')
 st.title('NBA Data Quality Monitor')
@@ -44,7 +44,7 @@ if run:
                 st.session_state['result']=(season,ref,*fetch(season,ref))
         except Exception as exc: st.error(f'Audit could not run: {exc}')
 if 'result' not in st.session_state:
-    st.info('Choose a season and select Run / refresh audit. Results below are an archived notebook snapshot, not live output.')
+    st.info('Choose a season and select Run / refresh audit. Results below are an archived 2026/27 notebook snapshot, not live output for the selected season.')
     for col,(label,value) in zip(st.columns(4),[('Games audited','327'),('Events','161,873'),('Score agreement','99.69%'),('Score discrepancies','1')]): col.metric(label,value)
     st.subheader('Notebook case study · 5 December 2026')
     st.write('Game 401910021: Minnesota 99–102 New York in schedule and ESPN summary, versus 97–102 in both play-by-play sources. All 447 event IDs and associated scores agreed across ESPN and SportsDataverse.')
@@ -58,11 +58,14 @@ rate=report.loc[report['Quality test'].eq('Final score consistency'),'Pass rate 
 for col,(label,value) in zip(st.columns(4),[('Completed games audited',f'{len(games):,}'),('Event records',f"{result['events']:,}"),('Score agreement',pct(rate)),('Flagged games',f'{len(flagged):,}')]): col.metric(label,value)
 if report['Issues found'].gt(0).any(): st.warning('One or more validation checks detected issues. Review the details below.')
 else: st.info('No issues detected among evaluated checks. This is not a guarantee of data accuracy or completeness.')
+if report['Status'].eq('Unavailable').any():
+    st.info('Some checks are unavailable in this dataset schema (e.g. possession_number). They are not counted as passed or failed; all supported checks are still evaluated.')
 tabs=st.tabs(['Overview','Game explorer','Missing values','Freshness','Sources & method'])
 with tabs[0]:
     fig=px.bar(report.dropna(subset=['Pass rate (%)']),x='Pass rate (%)',y='Quality test',color='Status',orientation='h',text='Pass rate (%)',hover_data=['Records checked','Issues found'],color_discrete_map={'Passed':'#16a34a','Issue detected':'#d97706'},category_orders={'Quality test':report['Quality test'].tolist()})
     fig.update_traces(texttemplate='%{text:.2f}%',textposition='outside'); fig.update_layout(height=620,xaxis_range=[0,112],yaxis_title=None,legend_title=None);fig.update_yaxes(autorange='reversed')
     st.plotly_chart(fig,use_container_width=True)
+    st.caption('Only evaluated checks appear in the chart. The table also lists unavailable and no-data checks.')
     st.dataframe(report,hide_index=True,use_container_width=True)
     st.download_button('Download audit report',csv(report),'nba_quality_report.csv','text/csv')
 with tabs[1]:
@@ -94,6 +97,7 @@ with tabs[3]:
 with tabs[4]:
     st.dataframe(pd.DataFrame(evidence),hide_index=True,use_container_width=True)
     st.write('Game IDs are normalized. The last uniquely ordered event is compared with the schedule; games with ambiguous order or duplicate completed schedule IDs are excluded from score agreement and flagged as unverifiable. No-data tests do not pass.')
+    st.write('Scoring field completeness checks five core fields: primary athlete ID and name, team ID, and home and away scores. Scoring possession completeness is a separate check; if possession_number is absent, its result is unavailable, not a pass or failure.')
     st.write('The tool checks internal agreement, not official NBA accuracy. Event completeness, logically duplicated events with distinct IDs, and exact upstream causes are outside its scope. Scoring field rules are heuristic. No automatic data repair is performed.')
     st.write('Main is mutable; record the hashes above or use an immutable commit SHA for reproducibility. Files are fetched separately, so a moving branch may change between requests.')
     st.download_button('Download source provenance',csv(pd.DataFrame(evidence).assign(retrieved_at=stamp,git_ref=loaded_ref,season=loaded_season)),'nba_source_provenance.csv','text/csv')
